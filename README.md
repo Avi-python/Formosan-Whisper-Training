@@ -6,6 +6,35 @@
 
 ---
 
+## 輸入資料格式（JSONL）
+
+訓練與評測皆以 **UTF-8 JSON Lines (`.jsonl`)** 作為輸入（每一行代表一筆獨立音訊與轉寫），`data_dir` 底下預設會讀取 `train.jsonl`、`dev.jsonl` 與 `test.jsonl`。
+
+### 範例
+
+```json
+{"audio_path": "/path/to/audio.wav", "duration": 2.84, "clean_text": "muwi nanak su ku", "ortho113_text": "Muwi nanak su ku?", "lang": "trv", "dialect": "Truku", "corpus": "klokah", "level": "elementary", "translation": "只有你自己嗎？", "speaker": ""}
+```
+
+### 欄位說明
+
+| 欄位名稱 | 需求層級 | 型別 | 說明 |
+| :--- | :--- | :--- | :--- |
+| `audio_path` | **必填** | `string` | 音訊檔路徑（相對或絕對路徑）；訓練與推論載入時會自動轉單聲道並重採樣至 `16 kHz`。 |
+| `clean_text` | **必填** | `string` | 經前處理正規化後的目標轉寫文字（訓練 label 與 WER/CER/MER 計算基準）。 |
+| `lang` | **建議提供** | `string` | 語種代碼（如 `trv`, `tsu`, `ami`），供 `eval.py` 與 `tools/analyze_lang.py` 依語種過濾與統計。 |
+| `duration` | **建議提供** | `float` | 音訊長度（秒），供 `tools/mark_jsonl.py` 計算語速指標 `cps`。 |
+| `ortho113_text` | 選填 | `string` | 113 年度原住民族語書寫符號原文（供 `mer.py` 報表與 `tools/web_inspector.py` 檢視參考）。 |
+| `dialect` | 選填 | `string` | 腔調／語群別名稱。 |
+| `corpus` | 選填 | `string` | 語料來源／子庫名稱。 |
+| `level` | 選填 | `string` | 難度或分級標記。 |
+| `translation` | 選填 | `string` | 中文或英文翻譯對照。 |
+| `speaker` | 選填 | `string` | 講者編號或名稱；並非所有資料集皆有標註講者，無標註時留空字串 `""` 即可。 |
+
+> 以上所有選填 metadata 欄位（對應 `mer.py` 內的 `JSONL_FIELDS`）在 `eval.py` 推論與報表匯出時皆會原樣保留。
+
+---
+
 ## 專案結構
 
 ```text
@@ -40,20 +69,6 @@ SARC_Rookie_Code/
 ```bash
 pip install -r requirements.txt
 ```
-
----
-
-## 輸入資料格式（JSONL）
-
-訓練與評測皆以標準 UTF-8 JSON Lines 作為輸入（如 `train.jsonl` / `dev.jsonl` / `test.jsonl`），每行包含以下欄位：
-
-```json
-{"audio_path": "/path/to/audio.wav", "clean_text": "muwi nanak su ku", "lang": "trv", "duration": 2.84}
-```
-
-- `audio_path`：音訊檔路徑（讀取時自動轉單聲道並重採樣至 16 kHz）。
-- `clean_text`：經文字正規化後的標準目標轉寫。
-- `lang`：語種代碼（供 `eval.py` 與 `analyze_lang.py` 分語種統計與過濾）。
 
 ---
 
