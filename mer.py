@@ -1,16 +1,25 @@
+#!/usr/bin/env python3
+import argparse
 import csv
 import os
 import jiwer
 from collections import defaultdict
 from difflib import SequenceMatcher
 
-def normalize_text(text):
-    """
-    Normalize input text to lowercase and trim extra whitespace.
-    """
-    if text is None:
-        return ""
-    return str(text).lower().strip()
+
+JSONL_FIELDS = [
+    "audio_path",
+    "duration",
+    "clean_text",
+    "ortho113_text",
+    "lang",
+    "dialect",
+    "corpus",
+    "level",
+    "translation",
+    "speaker",
+]
+
 
 def highlight_differences(ref, hyp):
     """
@@ -21,11 +30,11 @@ def highlight_differences(ref, hyp):
     """
     ref_words = ref.split()
     hyp_words = hyp.split()
-    
+
     matcher = SequenceMatcher(None, ref_words, hyp_words)
     highlighted_ref = []
     highlighted_hyp = []
-    
+
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
             highlighted_ref.extend(ref_words[i1:i2])
@@ -47,19 +56,21 @@ def highlight_differences(ref, hyp):
         elif tag == "insert":
             for hw in hyp_words[j1:j2]:
                 highlighted_hyp.append(f"[INS: {hw}]")
-                
+
     return " ".join(highlighted_ref), " ".join(highlighted_hyp)
 
+
 def evaluate_transcriptions_csv(
-    input_csv="/mnt/usr1/avi/Projects/whisper_code/transcriptions.csv",
-    details_csv="/mnt/usr1/avi/Projects/whisper_code/eval_details.csv",
-    results_csv="/mnt/usr1/avi/Projects/whisper_code/eval_results.csv"
+    input_csv="transcriptions.csv",
+    details_csv="eval_details.csv",
+    results_csv="eval_results.csv",
 ):
     """
-    Load transcriptions from input_csv (columns: index, language_id, ground_truth, prediction)
-    Compute WER, CER, and detailed metrics using jiwer,
+    Load transcriptions from input_csv (with JSONL fields + prediction).
+    Compute WER, CER, and detailed metrics using jiwer directly from
+    clean_text (reference) and prediction (ASR result) without normalization,
     save per-sample detailed results to details_csv (eval_details.csv),
-    and save overall evaluation metrics to results_csv (eval_results.csv).
+    and save overall & per-language evaluation metrics to results_csv (eval_results.csv).
     """
     if not os.path.exists(input_csv):
         print(f"Error: 找不到輸入檔案: {input_csv}")
@@ -74,102 +85,112 @@ def evaluate_transcriptions_csv(
     print(f"正在讀取 {input_csv} ...")
     with open(input_csv, "r", encoding="utf-8") as f:
         reader = csv.DictReader(f)
-        for row in reader:
-            idx = row.get("index") if row.get("index") is not None else row.get("idx", "")
-            lang_id = row.get("language_id", "") or ""
-            ref = row.get("ground_truth", "") or ""
-            hyp = row.get("prediction", "") or ""
-            audio_size = row.get("audio_size", "") or ""
+        for row_idx, row in enumerate(reader):
+            idx = row.get("index") if row.get("index") is not None else row.get("idx", row_idx)
+            lang_id = (row.get("lang") if row.get("lang") is not None else row.get("language_id", "")) or ""
+
+            # Reference text purely from clean_text (fallback to ground_truth if legacy CSV)
+            raw_ref = row.get("clean_text") if row.get("clean_text") is not None else row.get("ground_truth", "")
+            raw_hyp = row.get("prediction", "")
+
+            ref = str(raw_ref or "").strip()
+            hyp = str(raw_hyp or "").strip()
+
+            base_row = {"index": idx}
+            for field in JSONL_FIELDS:
+                if field == "clean_text":
+                    base_row[field] = ref
+                elif field == "lang":
+                    base_row[field] = lang_id
+                else:
+                    base_row[field] = row.get(field, "") or ""
+            base_row["prediction"] = hyp
 
             # 若推論階段有錯誤訊息
             if hyp.startswith("ERROR:"):
-                rows_to_write.append({
-                    "idx": idx,
-                    "language_id": lang_id,
-                    "audio_size": audio_size,
-                    "Reference": ref,
-                    "Hypothesis": hyp,
+                base_row.update({
                     "WER": "N/A",
                     "CER": "N/A",
                     "Deletions": "N/A",
                     "Substitutions": "N/A",
                     "Insertions": "N/A",
-                    "Highlighted Differences": "ERROR in prediction"
+                    "Highlighted Differences": "ERROR in prediction",
                 })
+                rows_to_write.append(base_row)
                 continue
 
-            ref_norm = normalize_text(ref)
-            hyp_norm = normalize_text(hyp)
-
-            all_refs.append(ref_norm)
-            all_hyps.append(hyp_norm)
+            all_refs.append(ref)
+            all_hyps.append(hyp)
             if lang_id:
-                lang_refs[lang_id].append(ref_norm)
-                lang_hyps[lang_id].append(hyp_norm)
+                lang_refs[lang_id].append(ref)
+                lang_hyps[lang_id].append(hyp)
 
-            # 計算單筆 WER 與 CER
+            # 計算單筆 WER 與 CER (不經過 normalize_text，直接比對 clean_text 與 ASR prediction)
             try:
-                if not ref_norm and not hyp_norm:
+                if not ref and not hyp:
                     wer = 0.0
                     cer = 0.0
                     substitutions = 0
                     deletions = 0
                     insertions = 0
-                elif not ref_norm:
+                elif not ref:
                     wer = 1.0
                     cer = 1.0
                     substitutions = 0
                     deletions = 0
-                    insertions = len(hyp_norm.split())
+                    insertions = len(hyp.split())
                 else:
                     # Word-level measures
-                    word_out = jiwer.process_words(ref_norm, hyp_norm)
+                    word_out = jiwer.process_words(ref, hyp)
                     wer = word_out.wer
                     substitutions = word_out.substitutions
                     deletions = word_out.deletions
                     insertions = word_out.insertions
 
                     # Character-level measures
-                    char_out = jiwer.process_characters(ref_norm, hyp_norm)
+                    char_out = jiwer.process_characters(ref, hyp)
                     cer = char_out.cer
-            except Exception as e:
+            except Exception:
                 wer = "N/A"
                 cer = "N/A"
                 substitutions = "N/A"
                 deletions = "N/A"
                 insertions = "N/A"
 
-            highlighted_ref, highlighted_hyp = highlight_differences(ref_norm, hyp_norm)
-            diff_str = f"Ref: {highlighted_ref} | Hyp: {highlighted_hyp}" if (highlighted_ref != highlighted_hyp) else "Match"
+            highlighted_ref, highlighted_hyp = highlight_differences(ref, hyp)
+            diff_str = (
+                f"Ref: {highlighted_ref} | Hyp: {highlighted_hyp}"
+                if (highlighted_ref != highlighted_hyp)
+                else "Match"
+            )
 
-            rows_to_write.append({
-                "idx": idx,
-                "language_id": lang_id,
-                "audio_size": audio_size,
-                "Reference": ref,
-                "Hypothesis": hyp,
+            base_row.update({
                 "WER": f"{wer:.4f}" if isinstance(wer, (int, float)) else str(wer),
                 "CER": f"{cer:.4f}" if isinstance(cer, (int, float)) else str(cer),
                 "Deletions": deletions,
                 "Substitutions": substitutions,
                 "Insertions": insertions,
-                "Highlighted Differences": diff_str
+                "Highlighted Differences": diff_str,
             })
+            rows_to_write.append(base_row)
 
     # 寫入個別詳細評估結果 CSV
-    fieldnames = [
-        "idx",
-        "language_id",
-        "audio_size",
-        "Reference",
-        "Hypothesis",
-        "WER",
-        "CER",
-        "Deletions",
-        "Substitutions",
-        "Insertions",
-        "Highlighted Differences"
-    ]
+    fieldnames = (
+        ["index"]
+        + JSONL_FIELDS
+        + [
+            "prediction",
+            "WER",
+            "CER",
+            "Deletions",
+            "Substitutions",
+            "Insertions",
+            "Highlighted Differences",
+        ]
+    )
+
+    if os.path.dirname(details_csv):
+        os.makedirs(os.path.dirname(details_csv), exist_ok=True)
 
     with open(details_csv, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -195,14 +216,14 @@ def evaluate_transcriptions_csv(
         print("=" * 87 + "\n")
 
         overall_rows.append({
-            "language_id": "OVERALL",
+            "lang": "OVERALL",
             "total_samples": len(all_refs),
             "wer": f"{overall_word_out.wer:.4f}",
             "cer": f"{overall_char_out.cer:.4f}",
             "substitutions": overall_word_out.substitutions,
             "deletions": overall_word_out.deletions,
             "insertions": overall_word_out.insertions,
-            "hits": overall_word_out.hits
+            "hits": overall_word_out.hits,
         })
 
         if lang_refs:
@@ -213,26 +234,29 @@ def evaluate_transcriptions_csv(
                     l_word_out = jiwer.process_words(l_refs, l_hyps)
                     l_char_out = jiwer.process_characters(l_refs, l_hyps)
                     overall_rows.append({
-                        "language_id": l_id,
+                        "lang": l_id,
                         "total_samples": len(l_refs),
                         "wer": f"{l_word_out.wer:.4f}",
                         "cer": f"{l_char_out.cer:.4f}",
                         "substitutions": l_word_out.substitutions,
                         "deletions": l_word_out.deletions,
                         "insertions": l_word_out.insertions,
-                        "hits": l_word_out.hits
+                        "hits": l_word_out.hits,
                     })
 
     summary_fieldnames = [
-        "language_id",
+        "lang",
         "total_samples",
         "wer",
         "cer",
         "substitutions",
         "deletions",
         "insertions",
-        "hits"
+        "hits",
     ]
+
+    if os.path.dirname(results_csv):
+        os.makedirs(os.path.dirname(results_csv), exist_ok=True)
 
     with open(results_csv, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=summary_fieldnames)
@@ -241,8 +265,50 @@ def evaluate_transcriptions_csv(
 
     print(f"✅ 整體評估結果已儲存至: {results_csv}")
 
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Calculate WER and CER purely from ASR prediction and reference clean_text (without normalization)."
+    )
+    parser.add_argument(
+        "--output_dir",
+        type=str,
+        default=".",
+        help="Directory for input/output CSV files if paths are not explicitly set (default: current directory)",
+    )
+    parser.add_argument(
+        "--input_csv",
+        type=str,
+        default=None,
+        help="Input transcriptions CSV path (default: <output_dir>/transcriptions.csv)",
+    )
+    parser.add_argument(
+        "--details_csv",
+        type=str,
+        default=None,
+        help="Output per-sample details CSV path (default: <output_dir>/eval_details.csv)",
+    )
+    parser.add_argument(
+        "--results_csv",
+        type=str,
+        default=None,
+        help="Output overall/per-lang summary CSV path (default: <output_dir>/eval_results.csv)",
+    )
+    args = parser.parse_args()
+
+    if args.input_csv is None:
+        args.input_csv = os.path.join(args.output_dir, "transcriptions.csv")
+    if args.details_csv is None:
+        args.details_csv = os.path.join(args.output_dir, "eval_details.csv")
+    if args.results_csv is None:
+        args.results_csv = os.path.join(args.output_dir, "eval_results.csv")
+    return args
+
+
 if __name__ == "__main__":
-    input_csv = "/mnt/usr1/avi/Projects/whisper_code/kaldi_transcriptions_dru_o_to_u.csv"
-    details_csv = "/mnt/usr1/avi/Projects/whisper_code/kaldi_eval_details_dru_o_to_u.csv"
-    results_csv = "/mnt/usr1/avi/Projects/whisper_code/kaldi_eval_results_dru_o_to_u.csv"
-    evaluate_transcriptions_csv(input_csv, details_csv, results_csv)
+    args = parse_args()
+    evaluate_transcriptions_csv(
+        input_csv=args.input_csv,
+        details_csv=args.details_csv,
+        results_csv=args.results_csv,
+    )

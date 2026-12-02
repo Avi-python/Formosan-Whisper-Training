@@ -106,3 +106,13 @@
 為了處理這個問題，我實作了 connect_process.py 將短音檔動態串接。這不僅僅是為了增加訓練效率，更核心的目的是「填滿 Attention Window」，強迫模型專注於真實的語音訊號。實作細節上，我特別注意了「隨機靜音」的插入（150ms-800ms）。如果直接硬接，模型會學不到語句邊界；加入適當靜音後，模型能更好地區分不同語句。此外，為了避免隨機取樣導致某些檔案沒被練到，我還加入了優先隊列邏輯，優先挑選 usage_count=0 的檔案。
 
 結果非常直觀：Insertion Rate 從 Baseline 的 1% 降到 0.1%，Kaggle Private Score 也從 7.23 大幅進步到 3.04。這證明了在大家都在拼模型參數量時，對資料特性的理解與前處理策略，往往能帶來更具體且顯著的效能提升。
+
+---
+
+## 8-GPU 訓練指令筆記
+
+```bash
+tmux new -s <name>
+CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 torchrun --nproc_per_node=8 train.py > train.log 2>&1 &
+```
+

@@ -60,18 +60,18 @@ os.environ["NCCL_IB_DISABLE"] = "1"
 def parse_args():
     parser = argparse.ArgumentParser(description="Whisper Multi-GPU Fine-Tuning")
     default_base_model = (
-        "/mnt/usr1/avi/Projects/whisper_code/whisper-finetuned-formosan-v2/final_model-evaluation/final_model"
-        if os.path.exists("/mnt/usr1/avi/Projects/whisper_code/whisper-finetuned-formosan-v2/final_model-evaluation/final_model")
+        "/mnt/usr1/avi/Projects/formosan/whisper-finetuned-formosan-nchc-v1/final_model-evaluation/final_model"
+        if os.path.exists("/mnt/usr1/avi/Projects/formosan/whisper-finetuned-formosan-nchc-v1/final_model-evaluation/final_model")
         else "openai/whisper-large-v3-turbo"
     )
     parser.add_argument("--model_name", type=str, default=default_base_model, help="Base model name or path")
     parser.add_argument("--language", type=str, default="<|formosan|>", help="Target language token or code (default: <|formosan|>)")
     parser.add_argument("--init_lang_from", type=str, default="<|id|>", help="Existing language token used to warm-start custom language token embedding (default: <|id|>)")
     parser.add_argument("--task", type=str, default="transcribe", help="Task (transcribe or translate)")
-    parser.add_argument("--data_dir", type=str, default="/nfs/DGX2/Workspace/avi/FormosanBank/asr_dataset/", help="JSONL dataset root directory containing train.jsonl and dev.jsonl")
+    parser.add_argument("--data_dir", type=str, default="/nfs/DGX2/Workspace/avi/fb_nchc/splits", help="JSONL dataset root directory containing train.jsonl and dev.jsonl")
     parser.add_argument("--train_file", type=str, default=None, help="Path to train.jsonl (default: <data_dir>/train.jsonl)")
     parser.add_argument("--dev_file", type=str, default=None, help="Path to dev.jsonl (default: <data_dir>/dev.jsonl)")
-    parser.add_argument("--output_dir", type=str, default="/mnt/usr1/avi/Projects/whisper_code/whisper-finetuned-formosan-v2", help="Output directory")
+    parser.add_argument("--output_dir", type=str, default="/mnt/usr1/avi/Projects/formosan/whisper-finetuned-formosan-nchc-v1", help="Output directory")
     parser.add_argument("--epochs", type=float, default=6, help="Number of training epochs")
     parser.add_argument("--max_steps", type=int, default=-1, help="If > 0: set total number of training steps to perform (overrides epochs)")
     parser.add_argument("--per_device_train_batch_size", type=int, default=2, help="Batch size per GPU")
@@ -88,6 +88,7 @@ def parse_args():
     parser.add_argument("--logging_steps", type=int, default=10, help="Logging steps")
     parser.add_argument("--resume_from_checkpoint", action="store_true", default=True, help="Resume from last checkpoint if exists")
     parser.add_argument("--num_proc", type=int, default=8, help="Number of CPU workers for on-the-fly DataLoader preprocessing")
+    parser.add_argument("--use_spec_augment", action="store_true", default=False, help="Enable SpecAugment during training (default: False)")
     parsed = parser.parse_known_args()[0]
 
     if parsed.train_file is None:
@@ -206,7 +207,7 @@ def prepare_batch(batch, is_train=True):
             input_features = processor.feature_extractor(speech_array, sampling_rate=sr).input_features[0]
 
             # 4. 動態 SpecAugment (僅在訓練集套用，每次 epoch 生成全新隨機頻譜遮罩，防止過擬合；驗證集使用原始特徵)
-            if is_train:
+            if is_train and args.use_spec_augment:
                 try:
                     features_tensor = torch.tensor(input_features)
                     features_tensor = freq_masking(features_tensor)

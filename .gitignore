@@ -7,3 +7,8 @@ __pycache__/
 *.jsonl
 checkpoint-*/
 models/
+*.csv
+eval_outputs/
+test_pyu/
+test_trv/
+test_tsu/
