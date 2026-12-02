@@ -14,8 +14,8 @@ def parse_args():
     parser.add_argument(
         "--jsonl_file",
         type=str,
-        default="/nfs/DGX2/Workspace/avi/fb_nchc/fb_nchc_clean_filtered_inferenced.jsonl",
-        help="Input inferenced JSONL file path",
+        default="./eval_outputs/inferenced.jsonl",
+        help="Input inferenced JSONL file path (default: ./eval_outputs/inferenced.jsonl)",
     )
     parser.add_argument(
         "--lang",
@@ -45,7 +45,7 @@ def parse_args():
     parser.add_argument(
         "--output_dir",
         type=str,
-        default="/mnt/usr1/avi/Projects/formosan/SARC_Rookie_Code/eval_outputs",
+        default="./eval_outputs",
         help="Output directory for generated JSONL, Markdown, and CSV reports",
     )
     parser.add_argument(

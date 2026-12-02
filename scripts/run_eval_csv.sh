@@ -2,43 +2,37 @@
 set -euo pipefail
 
 # ==============================================================================
-# Formosan Whisper ASR Inference & Evaluation Pipeline (run_eval.sh)
+# Formosan Whisper Single-GPU CSV Inference & Evaluation Pipeline (scripts/run_eval_csv.sh)
 # ==============================================================================
 # Usage Examples:
 #   1. Run full pipeline (Inference on test.jsonl + MER/WER/CER evaluation):
-#      ./run_eval.sh
+#      ./scripts/run_eval_csv.sh
 #
 #   2. Specify custom GPU, model checkpoint, or max samples:
-#      GPU_ID=0 MODEL_PATH=/mnt/usr1/avi/Projects/formosan/whisper-finetuned-formosan-nchc-v1/checkpoint-300 ./run_eval.sh
-#      MAX_SAMPLES=100 ./run_eval.sh
+#      GPU_ID=0 MODEL_PATH=./outputs/whisper-formosan/checkpoint-300 ./scripts/run_eval_csv.sh
+#      MAX_SAMPLES=100 ./scripts/run_eval_csv.sh
 #
 #   3. Filter by specific language(s) (matching the 'lang' field in JSONL):
-#      LANGUAGE_GROUP="ami,trv" ./run_eval.sh
+#      LANGUAGE_GROUP="ami,trv" ./scripts/run_eval_csv.sh
 #
 #   4. Run standalone evaluation ONLY (mer.py) on an existing transcriptions CSV:
-#      EVAL_ONLY=1 INPUT_CSV=./eval_outputs/transcriptions.csv ./run_eval.sh
+#      EVAL_ONLY=1 INPUT_CSV=./eval_outputs/transcriptions.csv ./scripts/run_eval_csv.sh
 #      # or via flag:
-#      ./run_eval.sh --eval_only --input_csv ./eval_outputs/transcriptions.csv
+#      ./scripts/run_eval_csv.sh --eval_only --input_csv ./eval_outputs/transcriptions.csv
 # ==============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$REPO_ROOT"
 
-# Automatically select the whisper_ft conda environment Python if available
-if [[ -z "${PYTHON_BIN:-}" ]]; then
-    if [[ -x "/mnt/usr1/avi/miniconda3/envs/whisper_ft/bin/python" ]]; then
-        PYTHON_BIN="/mnt/usr1/avi/miniconda3/envs/whisper_ft/bin/python"
-    else
-        PYTHON_BIN="python3"
-    fi
-fi
+PYTHON_BIN="${PYTHON_BIN:-python3}"
 
 # Configurable environment variables with defaults
 GPU_ID="${GPU_ID:-0}"
-TEST_FILE="${TEST_FILE:-/nfs/DGX2/Workspace/avi/fb_nchc/splits/test.jsonl}"
+TEST_FILE="${TEST_FILE:-./data/splits/test.jsonl}"
 MODEL_PATH="${MODEL_PATH:-}"
 BASE_MODEL_NAME="${BASE_MODEL_NAME:-openai/whisper-large-v3-turbo}"
-OUTPUT_DIR="${OUTPUT_DIR:-${SCRIPT_DIR}/eval_outputs}"
+OUTPUT_DIR="${OUTPUT_DIR:-${REPO_ROOT}/eval_outputs}"
 LANGUAGE_GROUP="${LANGUAGE_GROUP:-all}"
 TARGET_LANGUAGE="${TARGET_LANGUAGE:-<|formosan|>}"
 BATCH_SIZE="${BATCH_SIZE:-16}"
@@ -115,7 +109,7 @@ done
 mkdir -p "$OUTPUT_DIR"
 
 echo "=================================================================="
-echo "🚀 Formosan ASR Evaluation Pipeline"
+echo "🚀 Formosan ASR CSV Evaluation Pipeline"
 echo "------------------------------------------------------------------"
 echo "  Python Binary   : $PYTHON_BIN"
 echo "  Output Directory: $OUTPUT_DIR"
@@ -125,7 +119,7 @@ else
     echo "  Mode            : End-to-End Inference + Evaluation"
     echo "  GPU ID          : $GPU_ID"
     echo "  JSONL File      : $TEST_FILE"
-    echo "  Model Path      : ${MODEL_PATH:-<auto-detect from whisper-finetuned-formosan-nchc-v1>}"
+    echo "  Model Path      : ${MODEL_PATH:-<auto-detect from ./outputs/whisper-formosan>}"
     echo "  Language Group  : $LANGUAGE_GROUP"
     echo "  Target Token    : $TARGET_LANGUAGE"
     echo "  Batch Size      : $BATCH_SIZE (Workers: $NUM_WORKERS)"
@@ -136,7 +130,7 @@ fi
 echo "=================================================================="
 
 if [[ "$EVAL_ONLY" == "1" ]]; then
-    CMD=("$PYTHON_BIN" "$SCRIPT_DIR/mer.py" --output_dir "$OUTPUT_DIR")
+    CMD=("$PYTHON_BIN" "$REPO_ROOT/mer.py" --output_dir "$OUTPUT_DIR")
     [[ -n "$INPUT_CSV" ]] && CMD+=(--input_csv "$INPUT_CSV")
     [[ -n "$DETAILS_CSV" ]] && CMD+=(--details_csv "$DETAILS_CSV")
     [[ -n "$RESULTS_CSV" ]] && CMD+=(--results_csv "$RESULTS_CSV")
@@ -144,7 +138,7 @@ if [[ "$EVAL_ONLY" == "1" ]]; then
     "${CMD[@]}"
 else
     CMD=(
-        "$PYTHON_BIN" "$SCRIPT_DIR/inference_all.py"
+        "$PYTHON_BIN" "$REPO_ROOT/tools/inference_all.py"
         --jsonl_file "$TEST_FILE"
         --output_dir "$OUTPUT_DIR"
         --base_model_name "$BASE_MODEL_NAME"

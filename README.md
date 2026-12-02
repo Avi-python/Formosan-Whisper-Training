@@ -1,118 +1,180 @@
-# NYCU ML2025 HW3 - Taiwanese Speech Recognition
+# Formosan Whisper ASR Fine-Tuning & Diagnostics Toolkit (`SARC_Rookie_Code`)
 
-本專案為 Machine Learning 2025 HW3 作業，主題為台語語音辨識 (Taiwanese Speech Recognition)。
-主要使用 **OpenAI Whisper Large V3 Turbo** 模型進行 Fine-tuning，並透過 **音訊串接 (Audio Concatenation)** 策略解決短音檔造成的幻覺問題 (Hallucination)。
+台灣原住民族語 **Whisper Large V3 Turbo** 多卡微調、串流 JSONL 推論評測與錯誤診斷工具箱。
 
-## 環境需求
-
-- Python (≥ 3.9)
-- datasets
-- jiCER (用於 CER 計算)
-- PyTorch (支援CUDA)
-- Transformers
-- Torchaudio
-- Audiomentations, Nlpaug (資料增強)
-- Jiwer (計算MER/WER)
-- Pydub (音頻處理)
-
-
-## 專案架構與檔案說明
-
-本專案主要分為「訓練」、「推論/產生提交檔」與「本地驗證 (MER計算)」三個部分。
-
-### 1. 核心訓練
-
-- **`train.py`**
-    - **功能**：模型訓練主程式。
-    - **模型**：使用 `openai/whisper-large-v3-turbo`，設定為中文 (`zh`) 聽寫任務。
-    - **資料增強 (Data Augmentation)**：
-        - **Stage 1 (頻譜層級)**：使用 `nlpaug` 進行 VTLP (Vocal Tract Length Perturbation)。
-        - **Stage 2 (波形層級)**：使用 `audiomentations`，包含 GaussianSNR、TimeStretch (變速)、PitchShift (變調)。
-        - **環境噪音**：加入 Background Noise (MUSAN)、Short Noises (ESC-50) 與 RIR (SLR28) 模擬真實環境。
-    - **流程**：讀取 JSONL 資料 -> 預處理 (Resample 16k) -> 增強 -> Tokenize -> Trainer 訓練 -> 儲存 Checkpoint。
-
-- **`connect_process.py`**
-    - **功能**：**音檔串接策略 (Concatenation)**，用於改善 Whisper 對短音檔易產生幻覺的問題。
-    - **運作邏輯**：
-        1. **動態長度**：將短音檔串接成 10~30 秒的長音檔（符合 Whisper 30s Window 機制）。
-        2. **自然停頓**：在音檔間隨機插入 150ms ~ 800ms 的靜音，模擬人類語句間隔。
-        3. **標籤同步**：將對應的 Text 使用空格串接。
-        4. **優先級**：優先挑選未被使用過的音檔 (Usage Count = 0)，確保資料覆蓋率。
-    - **輸出**：產生新的 `.wav` 檔案與對應的 `combined.jsonl` 供 `train.py` 使用。
-
-### 2. 推論與提交 (Kaggle)
-
-- **`result.py`**
-    - **功能**：產生 Kaggle 評分用的 Submission CSV。
-    - **流程**：
-        1. 載入訓練好的 Checkpoint (`checkpoint-xxxx`)。
-        2. 遍歷 Test 資料夾內的 `.wav` 檔案。
-        3. 強制使用 `language="zh"` 進行 decode。
-        4. **後處理**：正規化輸出文字（移除標點符號、保留漢字與空格），並寫入 CSV。
-
-### 3. 本地驗證與 MER 計算流程
-
-這一組程式碼用於在本地端從訓練集 (Train Set) 切分出部分資料進行驗證，計算 Mixed Error Rate (MER) 以評估模型表現。
-
-- **`inference_all.py`**
-    - **功能**：模型推論測試。
-    - **細節**：從訓練集中抓取前 200 筆音檔進行推論，將結果輸出為 `transcriptions_200.txt` (格式：`檔名 \t 預測文字`)。
-
-- **`007_transcriptions_normalize.py`**
-    - **功能**：預測文字正規化。
-    - **細節**：讀取 `transcriptions_200.txt`，移除標點符號 (`，。！？` 等) 並處理漢字間距，輸出 `hyp.txt` (Hypothesis)。
-
-- **`ref.py`**
-    - **功能**：準備標準答案 (Ground Truth)。
-    - **細節**：讀取原始 `train.jsonl`，提取對應的真實文本並進行相同的正規化處理，輸出 `ref.txt` (Reference)。
-
-- **`mer.py`**
-    - **功能**：計算 MER (Mixed Error Rate) 與詳細錯誤分析。
-    - **細節**：
-        1. 比對 `ref.txt` 與 `hyp.txt`。
-        2. 使用 `jiwer` 計算 WER/MER。
-        3. 輸出詳細報告：包含 **Deletion (漏字)**、**Insertion (贅字/幻覺)**、**Substitution (錯字)** 的統計與差異標示。
-
-## 實驗筆記
-
-### 為什麼需要 `connect_process.py`?
-在 Baseline 實驗中發現，Whisper 模型對於極短的音檔容易產生嚴重的 **Insertion Error (幻覺)**，導致 Insertion Rate 高於 Deletion Rate 數倍。
-- **原因**：Whisper 固定輸入 30 秒，短音檔會導致大量 Padding，自回歸解碼器容易在靜音區段「腦補」內容。
-- **解法**：透過串接將輸入填滿至 10-30 秒，提供穩定的聲學特徵，顯著降低幻覺產生，提升整體辨識率。
-
-## 使用方式
-
-**1. 資料準備 (串接)**
-```python connect_process.py```
-
-**2. 開始訓練**
-```python train.py```
-
-**3. 產生 Kaggle 提交檔**
-```python result.py```
-
-**4. 本地驗證 (Optional)**
-```python inference_all.py```
-```python 007_transcriptions_normalize.py```
-```python ref.py```
-```python mer.py```
-
-## 討論與心得
-
-這次作業最大的收穫在於深入理解了 Whisper 模型的特性與弱點，並透過資料工程 (Data Engineering) 的手段有效解決問題。
-
-一開始跑 Baseline 時，雖然使用了參數量龐大的 Whisper Large V3 Turbo，但發現對於極短的台語音檔（例如只有 2-3 秒的句子），模型非常容易產生「幻覺」(Hallucination)。具體表現是 Insertion Rate 異常的高，模型常在無聲段落自己生成重複的字詞或無意義的語句。經過分析，確認這是因為 Whisper 架構強制將輸入 Padding 到 30 秒所致；當有效語音過短，剩下的長段空白讓 Autoregressive Decoder 在缺乏聲學資訊的情況下容易失控。
-
-為了處理這個問題，我實作了 connect_process.py 將短音檔動態串接。這不僅僅是為了增加訓練效率，更核心的目的是「填滿 Attention Window」，強迫模型專注於真實的語音訊號。實作細節上，我特別注意了「隨機靜音」的插入（150ms-800ms）。如果直接硬接，模型會學不到語句邊界；加入適當靜音後，模型能更好地區分不同語句。此外，為了避免隨機取樣導致某些檔案沒被練到，我還加入了優先隊列邏輯，優先挑選 usage_count=0 的檔案。
-
-結果非常直觀：Insertion Rate 從 Baseline 的 1% 降到 0.1%，Kaggle Private Score 也從 7.23 大幅進步到 3.04。這證明了在大家都在拼模型參數量時，對資料特性的理解與前處理策略，往往能帶來更具體且顯著的效能提升。
+> **歷史版本說明**：本倉庫最初衍生自 NYCU ML2025 HW3 台語 ASR 作業（Ethan 學長留下來的原始腳本、舊版 `README.md` 與資料）。所有原始文件與歷史實作皆完整保留於 **`ethan` 分支**；`main` 分支則專注於族語多語種／單語種 Whisper 微調與診斷流程。
 
 ---
 
-## 8-GPU 訓練指令筆記
+## 專案結構
 
-```bash
-tmux new -s <name>
-CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 torchrun --nproc_per_node=8 train.py > train.log 2>&1 &
+```text
+SARC_Rookie_Code/
+├── train.py                  # 多 GPU Whisper Full-FT 主程式（支援 --config YAML + CLI 覆寫）
+├── eval.py                   # 多 GPU 串流 JSONL 推論與逐筆 MER/WER/CER 評測（支援斷點續傳）
+├── mer.py                    # 核心 WER / CER / MER 與逐字 diff 計算模組
+├── configs/
+│   ├── default.yaml          # 標準訓練與評測設定範本（預留 LoRA 擴充結構）
+│   └── smoke_test.yaml       # 5-step 快速冒煙測試設定（openai/whisper-tiny）
+├── scripts/
+│   ├── run_train.sh          # 單卡／多卡 torchrun 訓練啟動腳本
+│   ├── run_eval.sh           # eval.py 啟動腳本
+│   └── run_eval_csv.sh       # 舊版單卡 CSV 推論與 mer.py 評測啟動腳本
+├── tools/
+│   ├── mark_jsonl.py         # 標記 5 項異常指標（cps, ref_cer, ins_ratio, gzip_ratio, is_loop）
+│   ├── analyze_lang.py       # 依語種匯出 Top-N 最差樣本報表（JSONL / Markdown / CSV）
+│   ├── web_inspector.py      # FastAPI 網頁逐字 diff + 音檔播放檢視器
+│   ├── plot_loss.py          # 從 trainer_state.json 繪製 Train / Eval Loss 曲線
+│   ├── inference.py          # 單檔或麥克風即時測試推論
+│   └── inference_all.py      # 單卡 JSONL -> transcriptions.csv 推論工具
+├── requirements.txt
+└── README.md
 ```
 
+---
+
+## 環境安裝
+
+建議使用 Python >= 3.10（例如 `whisper_ft` conda 環境）：
+
+```bash
+pip install -r requirements.txt
+```
+
+---
+
+## 輸入資料格式（JSONL）
+
+訓練與評測皆以標準 UTF-8 JSON Lines 作為輸入（如 `train.jsonl` / `dev.jsonl` / `test.jsonl`），每行包含以下欄位：
+
+```json
+{"audio_path": "/path/to/audio.wav", "clean_text": "muwi nanak su ku", "lang": "trv", "duration": 2.84}
+```
+
+- `audio_path`：音訊檔路徑（讀取時自動轉單聲道並重採樣至 16 kHz）。
+- `clean_text`：經文字正規化後的標準目標轉寫。
+- `lang`：語種代碼（供 `eval.py` 與 `analyze_lang.py` 分語種統計與過濾）。
+
+---
+
+## Quickstart
+
+### 1. 設定檔與參數覆寫
+
+建議先複製一份本機設定檔（已被 `.gitignore` 忽略），再依需求修改資料與輸出路徑：
+
+```bash
+cp configs/default.yaml configs/local.yaml
+```
+
+所有參數皆可透過 YAML 設定並由 CLI 直接覆寫（**CLI 優先於 YAML**）：
+
+```bash
+python train.py --config configs/local.yaml --learning_rate 5e-6 --epochs 4
+```
+
+### 2. Smoke Test（5 步快速驗證）
+
+用來快速確認環境套件、自訂語言 token (`<|formosan|>`) embedding 擴充與 checkpoint 儲存皆正常：
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python train.py \
+  --config configs/smoke_test.yaml \
+  --data_dir /path/to/your/splits
+```
+
+若想拉長到 60 步觀察收斂曲線：
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python train.py \
+  --config configs/smoke_test.yaml \
+  --data_dir /path/to/your/splits \
+  --max_train_samples 1000 \
+  --max_eval_samples 200 \
+  --max_steps 60 \
+  --eval_steps 15 \
+  --save_steps 15 \
+  --output_dir ./outputs/smoke-test-60steps
+```
+
+### 3. 正式多卡訓練（8-GPU `torchrun`）
+
+建議搭配 `tmux` 於背景執行：
+
+```bash
+tmux new -s whisper_ft
+
+GPUS="0,1,2,3,4,5,6,7" CONFIG="configs/local.yaml" \
+  ./scripts/run_train.sh > train.log 2>&1 &
+```
+
+或直接呼叫 `torchrun`：
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 torchrun --nproc_per_node=8 \
+  train.py --config configs/local.yaml > train.log 2>&1 &
+```
+
+> 若需要關閉自動從最新 checkpoint 續訓，可加上 `--no_resume_from_checkpoint`；若要開啟訓練時動態 SpecAugment，請加上 `--use_spec_augment`。
+
+### 4. 多卡 JSONL 推論與評測（`eval.py`）
+
+支援多卡分片平行推論、斷點續傳與依語種計算整體／各語種 WER / CER / MER：
+
+```bash
+# 8-GPU 推論整份測試集
+python eval.py \
+  --config configs/local.yaml \
+  --gpus 0,1,2,3,4,5,6,7 \
+  --model_path ./outputs/whisper-formosan/final_model \
+  --jsonl_file /path/to/test.jsonl
+
+# 只針對特定語種推論（例如 ami 與 trv）
+python eval.py \
+  --model_path ./outputs/whisper-formosan/final_model \
+  --jsonl_file /path/to/test.jsonl \
+  --language_group "ami,trv" \
+  --gpus 0,1
+
+# 僅從既有的 inferenced.jsonl 重新統計摘要 CSV（不重跑推論）
+python eval.py \
+  --eval_only \
+  --output_jsonl ./eval_outputs/test_inferenced.jsonl
+```
+
+---
+
+## 錯誤診斷與訓練視覺化工具（`tools/`）
+
+### 1. 診斷資料流：`eval.py` → `mark_jsonl.py` → `analyze_lang.py` → `web_inspector.py`
+
+```bash
+# Step 1: 標記 5 項異常指標（cps, ref_cer, ins_ratio, gzip_ratio, is_loop）
+python tools/mark_jsonl.py --input_jsonl ./eval_outputs/test_inferenced.jsonl
+
+# Step 2: 匯出指定語種 Top-20 最差樣本報表
+python tools/analyze_lang.py --jsonl_file ./eval_outputs/test_inferenced_mark.jsonl --lang trv --top_n 20
+
+# Step 3: 啟動 FastAPI 網頁檢視器（可邊聽音檔邊看逐字紅綠 diff）
+python tools/web_inspector.py --jsonl_file ./eval_outputs/test_inferenced_mark.jsonl --port 8080
+```
+
+### 2. 繪製 Loss 曲線與即時監控
+
+Training 完成或存檔後，可直接從 `trainer_state.json` 繪製訓練／驗證 Loss 曲線：
+
+```bash
+python tools/plot_loss.py --model_path ./outputs/whisper-formosan/final_model
+```
+
+若需要即時圖表（TensorBoard / Weights & Biases），可將 `train.py` 中 `TrainingArguments` 的 `report_to="none"` 改為 `"tensorboard"` 或 `"wandb"`：
+
+```bash
+tensorboard --logdir ./outputs/whisper-formosan/runs --port 6006
+```
+
+### 3. 單檔／麥克風測試
+
+```bash
+python tools/inference.py --model_path ./outputs/whisper-formosan/final_model --audio_path sample.wav
+```

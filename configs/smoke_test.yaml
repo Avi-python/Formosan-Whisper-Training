@@ -1,0 +1,50 @@
+# 5-Step Smoke Test Configuration
+# Usage:
+#   python train.py --config configs/smoke_test.yaml
+#   python eval.py --config configs/smoke_test.yaml --model_path ./outputs/smoke-test-5steps/final_model
+
+model:
+  model_name: "openai/whisper-tiny"
+  language: "<|formosan|>"
+  init_lang_from: "<|id|>"
+  task: "transcribe"
+
+data:
+  data_dir: "./data/splits"
+  train_file: null
+  dev_file: null
+
+training:
+  output_dir: "./outputs/smoke-test-5steps"
+  epochs: 1
+  max_steps: 5
+  per_device_train_batch_size: 4
+  gradient_accumulation_steps: 1
+  per_device_eval_batch_size: 4
+  learning_rate: 1.0e-4
+  warmup_steps: 2
+  save_steps: 5
+  eval_steps: 5
+  logging_steps: 1
+  early_stopping_patience: 0
+  early_stopping_threshold: 0.0
+  max_train_samples: 32
+  max_eval_samples: 16
+  resume_from_checkpoint: false
+  num_proc: 2
+  use_spec_augment: false
+
+eval:
+  jsonl_file: "./data/splits/test.jsonl"
+  output_jsonl: null
+  output_dir: "./eval_outputs/smoke_test"
+  model_path: "./outputs/smoke-test-5steps/final_model"
+  base_model_name: "openai/whisper-tiny"
+  language_group: "all"
+  target_language: "<|formosan|>"
+  gpus: "0"
+  batch_size: 8
+  num_workers: 2
+  dtype: "fp16"
+  max_samples: 32
+  eval_only: false

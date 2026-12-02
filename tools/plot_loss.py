@@ -2,9 +2,9 @@
 """
 Plot Training & Evaluation Loss Curve from Hugging Face Trainer State
 Usage:
-    python plot_loss.py --model_path /mnt/usr1/avi/Projects/whisper_code/whisper-formosan-test-run/final_model
-    python plot_loss.py --model_path /mnt/usr1/avi/Projects/whisper_code/whisper-formosan-test-run/checkpoint-60
-    python plot_loss.py --model_path /mnt/usr1/avi/Projects/whisper_code/whisper-formosan-test-run
+    python tools/plot_loss.py --model_path ./outputs/whisper-formosan/final_model
+    python tools/plot_loss.py --model_path ./outputs/whisper-formosan/checkpoint-300
+    python tools/plot_loss.py --model_path ./outputs/whisper-formosan
 """
 
 import os
@@ -21,7 +21,7 @@ def parse_args():
         "--output_dir",
         dest="model_path",
         type=str,
-        default="/mnt/usr1/avi/Projects/whisper_code/whisper-formosan-test-run",
+        default="./outputs/whisper-formosan",
         help="Path to model directory, checkpoint folder, or training output directory containing trainer_state.json",
     )
     parser.add_argument(

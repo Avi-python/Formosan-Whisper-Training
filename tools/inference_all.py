@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 import os
+import sys
 import json
 import csv
 import argparse
+from pathlib import Path
 import torch
 import torchaudio
 import numpy as np
@@ -16,12 +18,16 @@ from transformers import (
 from transformers.trainer_utils import get_last_checkpoint
 from tqdm import tqdm
 
+REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
 from mer import JSONL_FIELDS, evaluate_transcriptions_csv
 
 
 # ===================== 路徑與參數設定 =====================
 def resolve_default_model_path(base_model_name: str) -> str:
-    default_train_dir = "/mnt/usr1/avi/Projects/formosan/whisper-finetuned-formosan-nchc-v1"
+    default_train_dir = "./outputs/whisper-formosan"
     final_model_dir = os.path.join(default_train_dir, "final_model")
     if os.path.exists(final_model_dir):
         return final_model_dir
@@ -43,8 +49,8 @@ def parse_args():
         "--test_file",
         dest="jsonl_file",
         type=str,
-        default="/nfs/DGX2/Workspace/avi/fb_nchc/splits/test.jsonl",
-        help="Input JSONL file path (default: /nfs/DGX2/Workspace/avi/fb_nchc/splits/test.jsonl)",
+        default="./data/splits/test.jsonl",
+        help="Input JSONL file path (default: ./data/splits/test.jsonl)",
     )
     parser.add_argument(
         "--language_group",

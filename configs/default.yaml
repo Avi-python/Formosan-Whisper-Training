@@ -1,0 +1,58 @@
+# Default Configuration for Formosan Whisper Fine-Tuning & Evaluation
+# Copy to configs/local.yaml (gitignored) or override any value via CLI flags.
+
+model:
+  model_name: "openai/whisper-large-v3-turbo"
+  language: "<|formosan|>"
+  init_lang_from: "<|id|>"
+  task: "transcribe"
+
+data:
+  data_dir: "./data/splits"
+  train_file: null          # null -> <data_dir>/train.jsonl
+  dev_file: null            # null -> <data_dir>/dev.jsonl
+
+training:
+  output_dir: "./outputs/whisper-formosan"
+  epochs: 6
+  max_steps: -1
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 6
+  per_device_eval_batch_size: 2
+  learning_rate: 1.0e-5
+  warmup_steps: 100
+  save_steps: 300
+  eval_steps: 300
+  logging_steps: 10
+  early_stopping_patience: 3
+  early_stopping_threshold: 0.0
+  max_train_samples: null
+  max_eval_samples: null
+  resume_from_checkpoint: true
+  num_proc: 8
+  use_spec_augment: false
+
+# Reserved for future LoRA support (train.py currently runs Full-FT only)
+# lora:
+#   enabled: false
+#   r: 16
+#   alpha: 32
+#   dropout: 0.1
+#   target_modules: ["q_proj", "k_proj", "v_proj", "out_proj"]
+
+eval:
+  jsonl_file: "./data/splits/test.jsonl"
+  output_jsonl: null        # null -> <input_dir>/<stem>_inferenced[_<lang>].jsonl
+  output_dir: "./eval_outputs"
+  shard_dir: null           # null -> <output_dir>/shards
+  results_csv: null         # null -> <output_dir>/eval_results_jsonl[_<lang>].csv
+  model_path: null          # null -> auto-detect ./outputs/whisper-formosan/final_model or last checkpoint
+  base_model_name: "openai/whisper-large-v3-turbo"
+  language_group: "all"
+  target_language: "<|formosan|>"
+  gpus: "0"
+  batch_size: 32
+  num_workers: 4
+  dtype: "bf16"
+  max_samples: null
+  eval_only: false

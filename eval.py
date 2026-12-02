@@ -9,6 +9,8 @@ import argparse
 import subprocess
 from collections import defaultdict
 
+import yaml
+
 import torch
 import torchaudio
 import numpy as np
@@ -31,7 +33,7 @@ hf_logging.set_verbosity_error()
 
 # ===================== 路徑與參數設定 =====================
 def resolve_default_model_path(base_model_name: str) -> str:
-    default_train_dir = "/mnt/usr1/avi/Projects/formosan/whisper-finetuned-formosan-nchc-v1"
+    default_train_dir = "./outputs/whisper-formosan"
     final_model_dir = os.path.join(default_train_dir, "final_model")
     if os.path.exists(final_model_dir):
         return final_model_dir
@@ -44,17 +46,36 @@ def resolve_default_model_path(base_model_name: str) -> str:
     return base_model_name
 
 
-def parse_args():
+def _load_eval_yaml_defaults(config_path: str) -> dict:
+    with open(config_path, "r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+
+    defaults = {}
+    if isinstance(raw.get("eval"), dict):
+        defaults.update(raw["eval"])
+    else:
+        for k, v in raw.items():
+            if not isinstance(v, dict):
+                defaults[k] = v
+    return defaults
+
+
+def parse_args(argv=None):
+    pre_parser = argparse.ArgumentParser(add_help=False)
+    pre_parser.add_argument("--config", type=str, default=None, help="Path to YAML config file")
+    pre_args, _ = pre_parser.parse_known_args(argv)
+
     parser = argparse.ArgumentParser(
-        description="Multi-GPU Streaming Whisper Inference & Per-Record WER/CER/MER Evaluation on JSONL Dataset"
+        description="Multi-GPU Streaming Whisper Inference & Per-Record WER/CER/MER Evaluation on JSONL Dataset",
+        parents=[pre_parser],
     )
     parser.add_argument(
         "--jsonl_file",
         "--test_file",
         dest="jsonl_file",
         type=str,
-        default="/nfs/DGX2/Workspace/avi/fb_nchc/fb_nchc_clean_filtered.jsonl",
-        help="Input JSONL file path (default: /nfs/DGX2/Workspace/avi/fb_nchc/fb_nchc_clean_filtered.jsonl)",
+        default="./data/splits/test.jsonl",
+        help="Input JSONL file path (default: ./data/splits/test.jsonl)",
     )
     parser.add_argument(
         "--output_jsonl",
@@ -62,12 +83,12 @@ def parse_args():
         dest="output_jsonl",
         type=str,
         default=None,
-        help="Output inferenced JSONL path (default: /nfs/DGX2/Workspace/avi/fb_nchc/fb_nchc_clean_filtered_inferenced[_<lang>].jsonl)",
+        help="Output inferenced JSONL path (default: <input_dir>/<stem>_inferenced[_<lang>].jsonl)",
     )
     parser.add_argument(
         "--output_dir",
         type=str,
-        default="/mnt/usr1/avi/Projects/formosan/SARC_Rookie_Code/eval_outputs",
+        default="./eval_outputs",
         help="Directory for summary CSVs and local shard files (default: ./eval_outputs)",
     )
     parser.add_argument(
@@ -165,7 +186,13 @@ def parse_args():
     parser.add_argument("--world_size", type=int, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--shard_file", type=str, default=None, help=argparse.SUPPRESS)
 
-    parsed = parser.parse_known_args()[0]
+    if pre_args.config is not None:
+        cfg_defaults = _load_eval_yaml_defaults(pre_args.config)
+        valid_dests = {action.dest for action in parser._actions}
+        filtered_defaults = {k: v for k, v in cfg_defaults.items() if k in valid_dests}
+        parser.set_defaults(**filtered_defaults)
+
+    parsed = parser.parse_known_args(argv)[0]
 
     group_slug = (
         parsed.language_group.replace(",", "_").replace(" ", "_")
@@ -177,8 +204,6 @@ def parse_args():
     if parsed.model_path is None:
         parsed.model_path = resolve_default_model_path(parsed.base_model_name)
 
-    os.makedirs(parsed.output_dir, exist_ok=True)
-
     if parsed.output_jsonl is None:
         in_dir = os.path.dirname(os.path.abspath(parsed.jsonl_file))
         in_base = os.path.splitext(os.path.basename(parsed.jsonl_file))[0]
@@ -187,7 +212,6 @@ def parse_args():
 
     if parsed.shard_dir is None:
         parsed.shard_dir = os.path.join(parsed.output_dir, "shards")
-    os.makedirs(parsed.shard_dir, exist_ok=True)
 
     if parsed.results_csv is None:
         parsed.results_csv = os.path.join(parsed.output_dir, f"eval_results_jsonl{suffix}.csv")
@@ -840,6 +864,8 @@ def merge_shards_to_final_jsonl(shard_files: list, output_jsonl: str, keep_shard
 # ===================== 主程式入口 (Multi-GPU 協調器) =====================
 def main():
     args = parse_args()
+    os.makedirs(args.output_dir, exist_ok=True)
+    os.makedirs(args.shard_dir, exist_ok=True)
 
     # 若為子程序 Worker 模式，直接執行單卡推論
     if args.worker_rank is not None:

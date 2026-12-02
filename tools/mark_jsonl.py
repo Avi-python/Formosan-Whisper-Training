@@ -211,8 +211,8 @@ def parse_args():
     parser.add_argument(
         "--input_jsonl",
         type=str,
-        default="/nfs/DGX2/Workspace/avi/fb_nchc/fb_nchc_clean_filtered_inferenced.jsonl",
-        help="Input inferenced JSONL path (default: /nfs/DGX2/Workspace/avi/fb_nchc/fb_nchc_clean_filtered_inferenced.jsonl)",
+        default="./eval_outputs/inferenced.jsonl",
+        help="Input inferenced JSONL path (default: ./eval_outputs/inferenced.jsonl)",
     )
     parser.add_argument(
         "--output_jsonl",

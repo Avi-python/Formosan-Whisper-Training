@@ -32,11 +32,9 @@ from transformers import WhisperProcessor, WhisperForConditionalGeneration
 def get_default_model_path():
     """尋找本機預設的模型路徑，若無則使用 OpenAI 官方模型"""
     candidates = [
-        "/mnt/usr1/avi/Projects/whisper_code/checkpoint-165000-evaluation/checkpoint-165000",
-        "./checkpoint-165000-evaluation/checkpoint-165000",
-        "/mnt/usr1/avi/Projects/whisper_code/whisper-finetuned-formosan-v1/checkpoint-69000",
-        "./whisper-finetuned-formosan-v1/checkpoint-69000",
-        "openai/whisper-large-v3-turbo"
+        "./outputs/whisper-formosan/final_model",
+        "./outputs/whisper-formosan",
+        "openai/whisper-large-v3-turbo",
     ]
     for p in candidates:
         if os.path.exists(p):

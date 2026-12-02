@@ -231,10 +231,10 @@ class SwitchFileRequest(BaseModel):
 def discover_candidate_jsonl_files() -> List[str]:
     candidates = []
     search_patterns = [
-        "/nfs/DGX2/Workspace/avi/fb_nchc/*.jsonl",
-        "/nfs/DGX2/Workspace/avi/fb_nchc/splits/*.jsonl",
-        "/mnt/usr1/avi/Projects/formosan/SARC_Rookie_Code/eval_outputs/*.jsonl",
-        "/mnt/usr1/avi/Projects/formosan/SARC_Rookie_Code/eval_outputs/stage2_filter/*.jsonl",
+        "./data/*.jsonl",
+        "./data/splits/*.jsonl",
+        "./eval_outputs/*.jsonl",
+        "./eval_outputs/*/*.jsonl",
     ]
     for pat in search_patterns:
         for p in sorted(glob.glob(pat)):
@@ -1233,9 +1233,9 @@ def index_page():
 
 
 def parse_args():
-    default_jsonl = "/nfs/DGX2/Workspace/avi/fb_nchc/fb_nchc_clean_filtered_inferenced_mark.jsonl"
+    default_jsonl = "./eval_outputs/inferenced_mark.jsonl"
     if not os.path.exists(default_jsonl):
-        default_jsonl = "/nfs/DGX2/Workspace/avi/fb_nchc/fb_nchc_clean_filtered_inferenced.jsonl"
+        default_jsonl = "./eval_outputs/inferenced.jsonl"
 
     parser = argparse.ArgumentParser(
         description="General-Purpose Decoupled Web Audio & JSONL Inspector"
