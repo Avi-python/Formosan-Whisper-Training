@@ -13,7 +13,17 @@
 ### 範例
 
 ```json
-{"audio_path": "/path/to/audio.wav", "duration": 2.84, "clean_text": "muwi nanak su ku", "ortho113_text": "Muwi nanak su ku?", "lang": "trv", "dialect": "Truku", "corpus": "klokah", "level": "elementary", "translation": "只有你自己嗎？", "speaker": ""}
+{
+    "audio_path": "/path/to/audio.wav",
+    "duration": 2.84, "clean_text": "mui nanak su ku",
+    "ortho113_text": "Muwi nanak su ku?",
+    "lang": "trv",
+    "dialect": "Truku", 
+    "corpus": "klokah",
+    "level": "elementary",
+    "translation": "只有你自己嗎？",
+    "speaker": ""
+}
 ```
 
 ### 欄位說明
@@ -22,8 +32,8 @@
 | :--- | :--- | :--- | :--- |
 | `audio_path` | **必填** | `string` | 音訊檔路徑（相對或絕對路徑）；訓練與推論載入時會自動轉單聲道並重採樣至 `16 kHz`。 |
 | `clean_text` | **必填** | `string` | 經前處理正規化後的目標轉寫文字（訓練 label 與 WER/CER/MER 計算基準）。 |
-| `lang` | **建議提供** | `string` | 語種代碼（如 `trv`, `tsu`, `ami`），供 `eval.py` 與 `tools/analyze_lang.py` 依語種過濾與統計。 |
-| `duration` | **建議提供** | `float` | 音訊長度（秒），供 `tools/mark_jsonl.py` 計算語速指標 `cps`。 |
+| `lang` | **必填** | `string` | 語種代碼（如 `trv`, `tsu`, `ami`），供 `eval.py` 與 `tools/analyze_lang.py` 依語種過濾與統計。 |
+| `duration` | **必填** | `float` | 音訊長度（秒），供 `tools/mark_jsonl.py` 計算語速指標 `cps`。 |
 | `ortho113_text` | 選填 | `string` | 113 年度原住民族語書寫符號原文（供 `mer.py` 報表與 `tools/web_inspector.py` 檢視參考）。 |
 | `dialect` | 選填 | `string` | 腔調／語群別名稱。 |
 | `corpus` | 選填 | `string` | 語料來源／子庫名稱。 |
