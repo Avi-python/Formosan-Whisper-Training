@@ -1,4 +1,4 @@
-# Formosan Whisper ASR Fine-Tuning & Diagnostics Toolkit (`SARC_Rookie_Code`)
+# Formosan-Whisper-Training
 
 台灣原住民族語 **Whisper Large V3 Turbo** 多卡微調、串流 JSONL 推論評測與錯誤診斷工具箱。
 
@@ -48,7 +48,7 @@
 ## 專案結構
 
 ```text
-SARC_Rookie_Code/
+Formosan-Whisper-Training/
 ├── train.py                  # 多 GPU Whisper Full-FT 主程式（支援 --config YAML + CLI 覆寫）
 ├── eval.py                   # 多 GPU 串流 JSONL 推論與逐筆 MER/WER/CER 評測（支援斷點續傳）
 ├── mer.py                    # 核心 WER / CER / MER 與逐字 diff 計算模組
